@@ -1,0 +1,4 @@
+github.com/MinatoAka/myhttp v1.1.8 h1:ecgvLmCBadFbg7JW3kiAdppfOOMN8MQCKcC0ZTPXkY4=
+github.com/MinatoAka/myhttp v1.1.8/go.mod h1:aTA4/jv1bL55OUs1L2OTkvDeZb1gNlNRvTw4Vzhbr7M=
+golang.org/x/net v0.63.0 h1:HCoTmNh9EpD1PpK8gBNFY4gcTY4N+KQEO8ylfIKqFJ0=
+golang.org/x/net v0.63.0/go.mod h1:15JLg3IX1bLjHK264EZQEbIpTiR/KVLuo9CTRWd0pig=
