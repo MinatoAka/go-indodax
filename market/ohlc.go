@@ -16,8 +16,8 @@ import (
 // untuk `days` hari terakhir.
 //
 // Hanya candle yang sudah tutup yang dikembalikan. Candle hari berjalan masih
-// bergerak, jadi kalau ikut dihitung sinyal swing bisa berubah-ubah dalam satu
-// hari dan tidak lagi sama dengan backtest. Hasil selalu terurut naik
+// bergerak, jadi kalau ikut dihitung, hasil analisis bisa berubah-ubah dalam
+// satu hari. Hasil selalu terurut naik
 // berdasarkan tanggal, bebas duplikat, dan sudah dibersihkan dari outlier.
 //
 // Fungsi ini SILENT (tidak ada log/print), hanya return data atau error.
@@ -61,7 +61,7 @@ func (c *Client) FetchRange(ctx context.Context, pair string, from, to time.Time
 }
 
 // fetch adalah inti pengambilan data: validasi parameter, request, parsing,
-// lalu normalisasi + sanitasi dengan aturan yang sama seperti bot.
+// lalu normalisasi dan sanitasi dengan aturan yang sama seperti FetchDaily.
 func (c *Client) fetch(ctx context.Context, pair string, from, to, now time.Time) ([]Candle, error) {
 	pair = strings.ToLower(strings.TrimSpace(pair))
 	if pair == "" {

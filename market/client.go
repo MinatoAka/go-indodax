@@ -69,8 +69,8 @@ func WithHTTPClient(h *myhttp.Client) Option {
 	}
 }
 
-// New membuat Client dengan konfigurasi transport yang sama seperti bot:
-// retry 3x, rate limit 5 req/detik, timeout 15 detik, dan DoH Cloudflare.
+// New membuat Client dengan konfigurasi transport default: retry 3x, rate
+// limit 5 request/detik, timeout 15 detik, dan DNS-over-HTTPS Cloudflare.
 func New(opts ...Option) *Client {
 	cfg := &clientConfig{baseURL: DefaultBaseURL}
 	for _, opt := range opts {

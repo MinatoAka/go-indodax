@@ -14,8 +14,7 @@ import (
 
 // SignSHA256 menghasilkan signature HMAC-SHA256 dalam bentuk hex lowercase.
 //
-// Perhatikan urutan argumen: payload dulu, baru secret. Ini mengikuti API
-// hmacgo v1.x supaya migrasi dari library lama tidak mengubah hasil.
+// Perhatikan urutan argumen: payload dulu, baru secret.
 func SignSHA256(payload, secret string) string {
 	h := hmac.New(sha256.New, []byte(secret))
 	h.Write([]byte(payload))

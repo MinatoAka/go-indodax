@@ -116,8 +116,8 @@ func normalizeCandles(candles []Candle) []Candle {
 //
 // Endpoint Indodax sesekali mengembalikan baris rusak, misalnya Open/Low = 1
 // saat harga asli puluhan juta, atau High = 1 miliar saat harga 44 juta. Satu
-// Close palsu saja bisa membalik sinyal EMA, jadi data dibersihkan dengan
-// aturan yang sama seperti bot:
+// Close palsu saja bisa menyesatkan analisis, jadi data dibersihkan dengan
+// aturan berikut:
 //
 //   - Kalau Open/Close keluar dari band wajar, candle dibuang.
 //   - Kalau hanya High/Low yang ekstrem, candle tetap dipakai tapi wick-nya

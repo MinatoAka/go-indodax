@@ -4,36 +4,32 @@
 [![Go](https://github.com/MinatoAka/go-indodax/actions/workflows/go.yml/badge.svg)](https://github.com/MinatoAka/go-indodax/actions/workflows/go.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Toolkit Go untuk Indodax: Trade API v2, signing request, dan data pasar publik.
-Hanya memakai standard library Go plus [`myhttp`](https://github.com/MinatoAka/myhttp) untuk transport.
+SDK Go untuk [Indodax](https://indodax.com): Trade API v2, request signing, dan data pasar publik.
 
-Repo ini menggabungkan tiga kebutuhan yang sebelumnya tersebar di `indodax-go`,
-`hmacgo`, dan salinan `api/ohcl.go` di tiap proyek.
+Modul ini terdiri dari tiga package yang dapat dipakai secara terpisah:
 
-## Status
-
-`v0.1.x` — API masih bisa berubah sebelum `v1.0.0`. Perilaku candle harian
-sengaja dibuat identik dengan bot (`BotIndodax`) supaya sinyal tidak bergeser.
-
-## Install
-
-```bash
-go get github.com/MinatoAka/go-indodax@latest
-```
-
-Butuh Go 1.26 atau lebih baru.
-
-## Struktur package
-
-| Package | Import | Isi |
+| Package | Import | Fungsi |
 |---|---|---|
-| `indodax` | `github.com/MinatoAka/go-indodax` | Trade API v2: market order, saldo, trade history, ticker, pairs |
-| `auth` | `github.com/MinatoAka/go-indodax/auth` | `SignSHA256` / `SignSHA512`, `BuildQuery`, `Verify*` |
+| `indodax` | `github.com/MinatoAka/go-indodax` | Market order, saldo, riwayat trade, ticker, daftar pair |
+| `auth` | `github.com/MinatoAka/go-indodax/auth` | HMAC-SHA256/512, verifikasi signature, canonical query string |
 | `market` | `github.com/MinatoAka/go-indodax/market` | Candle harian, daftar pair publik, jam server |
 
-`market` **tidak** bergantung pada `chronos-calc` atau library indikator lain.
-Tipe `market.Candle` punya field yang sama dengan `chronoscalc.Candle`, jadi
-konversinya cukup satu loop.
+## Fitur
+
+- Helper market order terpisah untuk BUY (nominal IDR) dan SELL (jumlah aset).
+- Angka uang direpresentasikan dengan `json.Number` atau string mentah agar presisi tidak hilang.
+- Signing request dengan HMAC-SHA256/512 dan query string yang sudah diurutkan.
+- Candle harian yang sudah divalidasi: hanya candle tutup, terurut, bebas duplikat, dan bersih dari outlier.
+- Transport dengan retry, rate limit, timeout, dan DNS-over-HTTPS melalui [`myhttp`](https://github.com/MinatoAka/myhttp).
+- Hanya bergantung pada standard library Go dan `myhttp`.
+
+## Instalasi
+
+```bash
+go get github.com/MinatoAka/go-indodax@v0.1.0
+```
+
+Membutuhkan Go 1.26 atau lebih baru.
 
 ## Trade API
 
@@ -44,36 +40,50 @@ if err != nil {
 }
 defer client.CloseIdleConnections()
 
+ctx := context.Background()
+
 balances, err := client.Balances(ctx, "btcidr")
 order, err := client.PlaceMarketBuy(ctx, "btcidr", 100_000)
 order, err = client.PlaceMarketSell(ctx, "btcidr", "0.00030391")
 ```
 
-Angka uang memakai `json.Number`/string mentah. Untuk SELL, jangan konversi
-`AssetRaw` ke `float64` — presisi bisa berubah dan ditolak API (`-1111`).
+Opsi transport dapat diatur saat inisialisasi:
 
-## Signing
+```go
+client, err := indodax.New(apiKey, secretKey,
+    indodax.WithRetry(3, time.Second),
+    indodax.WithRateLimit(5),
+    indodax.WithTimeout(15*time.Second),
+)
+```
+
+## Request signing
 
 ```go
 payload := auth.BuildQuery(map[string]string{
     "symbol": "btcidr",
     "side":   "buy",
 })
-sig := auth.SignSHA256(payload, secret)
+signature := auth.SignSHA256(payload, secret)
 ```
 
-`BuildQuery` mengurutkan key, URL-encode value, dan melewati value kosong.
-Urutan argumen signing adalah `(payload, secret)`, sama seperti `hmacgo` v1.
+`BuildQuery` mengurutkan key secara abjad, melakukan URL-encoding pada value, dan melewati value kosong. Signature yang dihasilkan berupa hex lowercase.
 
-## Market data
+Untuk memvalidasi signature dari pihak lain:
+
+```go
+ok := auth.VerifySHA256(payload, secret, signature)
+```
+
+## Data pasar
 
 ```go
 ctx := context.Background()
 
-// 365 candle harian terakhir yang sudah tutup.
+// Candle harian yang sudah tutup.
 candles, err := market.FetchDaily(ctx, "btcidr", 365)
 
-// Rentang tertentu (dibulatkan ke awal hari UTC).
+// Rentang tanggal tertentu.
 candles, err = market.FetchRange(ctx, "btcidr",
     time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC),
     time.Now().UTC(),
@@ -83,59 +93,49 @@ pairs, err := market.ActiveIDRPairs(ctx)
 serverTime, err := market.ServerTimeString(ctx)
 ```
 
-Butuh transport khusus (retry, DNS, timeout):
+### Konfigurasi client
 
 ```go
 mc := market.New(
     market.WithBaseURL("https://indodax.com"),
-    // atau market.WithHTTPClient(myhttp.New(...))
+    // Opsional: gunakan transport sendiri.
+    // market.WithHTTPClient(myhttp.New(...)),
 )
+
 candles, err := mc.FetchDaily(ctx, "btcidr", 365)
 ```
 
-### Jaminan kualitas candle
+Konfigurasi default: retry 3x, rate limit 5 request/detik, timeout 15 detik, dan DNS-over-HTTPS Cloudflare.
 
-Sama dengan aturan bot, bukan versi longgar:
+### Kualitas data candle
 
-- Hanya candle yang **sudah tutup**; candle hari berjalan dibuang.
+`market` menerapkan aturan validasi berikut pada setiap respons:
+
+- Hanya candle yang sudah tutup; candle hari berjalan dibuang.
 - Timestamp detik maupun milidetik dinormalisasi ke UTC.
-- OHLC harus positif dan konsisten (`high >= max(open, close)`, `low <= min(open, close)`).
-- Volume `0` diterima; volume negatif/NaN/Inf ditolak.
-- Hasil diurutkan naik dan bebas duplikat (baris terakhir menang).
-- Outlier dibersihkan: body di luar band 2x (atau 5x di ujung data) dibuang,
-  wick ekstrem dipotong ke band.
-- Tidak ada candle valid → error, bukan slice kosong.
+- OHLC harus positif dan konsisten: `high >= max(open, close)` dan `low <= min(open, close)`.
+- Volume `0` diterima; volume negatif, NaN, atau Inf ditolak.
+- Hasil diurutkan naik berdasarkan tanggal dan bebas duplikat.
+- Outlier dibersihkan: body di luar band 2x (5x di ujung data) dibuang, wick ekstrem dipotong ke band.
+- Jika tidak ada candle valid, fungsi mengembalikan error.
 
-## Konversi ke chronos-calc
+Tipe `market.Candle` adalah struct mandiri:
 
 ```go
-func toChronos(in []market.Candle) []chronoscalc.Candle {
-    out := make([]chronoscalc.Candle, len(in))
-    for i, c := range in {
-        out[i] = chronoscalc.Candle{
-            Date: c.Date, Pair: c.Pair,
-            Open: c.Open, High: c.High, Low: c.Low,
-            Close: c.Close, Volume: c.Volume,
-        }
-    }
-    return out
+type Candle struct {
+    Date   string
+    Pair   string
+    Open   float64
+    High   float64
+    Low    float64
+    Close  float64
+    Volume float64
 }
 ```
 
-Strategi seperti `CheckEMABullish`, TP/SL, dan backtest sengaja **tidak** masuk
-ke library. Itu tetap di aplikasi atau `chronos-calc`.
+## Presisi angka
 
-## Migrasi dari repo lama
-
-| Lama | Baru |
-|---|---|
-| `hmacgo.SignSHA256` | `auth.SignSHA256` |
-| `hmacgo.BuildQuery` | `auth.BuildQuery` |
-| `api.FetchOHLC(pair, days)` | `market.FetchDaily(ctx, pair, days)` |
-| `api.FetchOHLC(pair, from, to)` | `market.FetchRange(ctx, pair, from, to)` |
-| `api.FetchPairs()` | `market.Pairs(ctx)` / `market.ActiveIDRPairs(ctx)` |
-| `api.LiveServerTime()` | `market.ServerTimeString(ctx)` |
-| `[]chronoscalc.Candle` | `[]market.Candle` + konversi di atas |
+Untuk endpoint privat, gunakan `json.Number` atau string mentah saat mengirim jumlah aset. Mengonversi nilai seperti `BalanceResult.AssetRaw` ke `float64` dapat mengubah presisi dan menyebabkan order ditolak.
 
 ## Test
 
@@ -145,8 +145,8 @@ go vet ./...
 go test -race -count=1 ./...
 ```
 
-Semua test offline (httptest), tidak butuh API key maupun jaringan.
+Seluruh test berjalan offline menggunakan `httptest`, tanpa API key maupun koneksi ke Indodax.
 
 ## Lisensi
 
-MIT — lihat [LICENSE](LICENSE).
+MIT. Lihat [LICENSE](LICENSE).
