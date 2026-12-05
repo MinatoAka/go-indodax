@@ -3,6 +3,7 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/MinatoAka/go-indodax.svg)](https://pkg.go.dev/github.com/MinatoAka/go-indodax)
 [![Go](https://github.com/MinatoAka/go-indodax/actions/workflows/go.yml/badge.svg)](https://github.com/MinatoAka/go-indodax/actions/workflows/go.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Saweria](https://img.shields.io/badge/Support-Saweria-FF5722?logo=buy-me-a-coffee&logoColor=white)](https://saweria.co/AKaAturDompet)
 
 SDK Go untuk [Indodax](https://indodax.com): Trade API v2, request signing, dan data pasar publik.
 
@@ -26,7 +27,7 @@ Modul ini terdiri dari tiga package yang dapat dipakai secara terpisah:
 ## Instalasi
 
 ```bash
-go get github.com/MinatoAka/go-indodax@v0.1.0
+go get github.com/MinatoAka/go-indodax@v0.1.2
 ```
 
 Membutuhkan Go 1.26 atau lebih baru.
