@@ -144,9 +144,19 @@ func FetchDaily(ctx context.Context, pair string, days int) ([]Candle, error) {
 	return defaultClient.FetchDaily(ctx, pair, days)
 }
 
+// FetchDailyAt sama seperti FetchDaily, tapi memakai `now` sebagai acuan waktu.
+func FetchDailyAt(ctx context.Context, pair string, days int, now time.Time) ([]Candle, error) {
+	return defaultClient.FetchDailyAt(ctx, pair, days, now)
+}
+
 // FetchRange mengambil candle harian antara from dan to.
 func FetchRange(ctx context.Context, pair string, from, to time.Time) ([]Candle, error) {
 	return defaultClient.FetchRange(ctx, pair, from, to)
+}
+
+// FetchRangeAt sama seperti FetchRange, tapi memakai `now` sebagai acuan waktu.
+func FetchRangeAt(ctx context.Context, pair string, from, to, now time.Time) ([]Candle, error) {
+	return defaultClient.FetchRangeAt(ctx, pair, from, to, now)
 }
 
 // Pairs mengambil daftar semua pair Indodax.

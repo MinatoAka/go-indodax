@@ -247,3 +247,69 @@ func TestFetchRangeClampsFutureToToday(t *testing.T) {
 		t.Fatalf("to = %s, want %s (hari ini)", gotTo, want)
 	}
 }
+
+// FetchDailyAt dan FetchRangeAt harus memakai `now` yang di-inject, bukan jam
+// perangkat. Dipakai bot supaya batas hari konsisten dengan jam server Indodax.
+func TestFetchDailyAtUsesInjectedNow(t *testing.T) {
+	fakeNow := time.Date(2030, 5, 10, 12, 0, 0, 0, time.UTC)
+	today := fakeNow.Truncate(24 * time.Hour)
+	yesterday := today.AddDate(0, 0, -1)
+
+	var gotFrom, gotTo string
+	mux := http.NewServeMux()
+	mux.HandleFunc(historyPath, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		gotFrom, gotTo = q.Get("from"), q.Get("to")
+		writeJSON(w, []map[string]any{
+			{"Time": yesterday.Unix(), "Open": 100, "High": 110, "Low": 90, "Close": 105, "Volume": 10},
+			{"Time": today.Unix(), "Open": 105, "High": 120, "Low": 100, "Close": 115, "Volume": 5}, // partial
+		})
+	})
+
+	client := newTestClient(t, mux)
+	candles, err := client.FetchDailyAt(context.Background(), "btcidr", 7, fakeNow)
+	if err != nil {
+		t.Fatalf("FetchDailyAt: %v", err)
+	}
+	if len(candles) != 1 || candles[0].Date != yesterday.Format(dateLayout) {
+		t.Fatalf("candles = %+v, want hanya candle %s", candles, yesterday.Format(dateLayout))
+	}
+
+	wantFrom := strconv.FormatInt(today.AddDate(0, 0, -7).Unix(), 10)
+	wantTo := strconv.FormatInt(today.Unix(), 10)
+	if gotFrom != wantFrom || gotTo != wantTo {
+		t.Fatalf("from/to = %s/%s, want %s/%s", gotFrom, gotTo, wantFrom, wantTo)
+	}
+
+	if _, err := client.FetchDailyAt(context.Background(), "btcidr", 7, time.Time{}); err == nil {
+		t.Fatal("expected error saat now kosong")
+	}
+}
+
+func TestFetchRangeAtClampsFutureToInjectedNow(t *testing.T) {
+	fakeNow := time.Date(2030, 5, 10, 12, 0, 0, 0, time.UTC)
+	today := fakeNow.Truncate(24 * time.Hour)
+	from := today.AddDate(0, 0, -10)
+	future := today.AddDate(0, 0, 30)
+
+	var gotTo string
+	mux := http.NewServeMux()
+	mux.HandleFunc(historyPath, func(w http.ResponseWriter, r *http.Request) {
+		gotTo = r.URL.Query().Get("to")
+		writeJSON(w, []map[string]any{
+			{"Time": from.Unix(), "Open": 100, "High": 110, "Low": 90, "Close": 105, "Volume": 1},
+		})
+	})
+
+	client := newTestClient(t, mux)
+	if _, err := client.FetchRangeAt(context.Background(), "btcidr", from, future, fakeNow); err != nil {
+		t.Fatalf("FetchRangeAt: %v", err)
+	}
+	if want := strconv.FormatInt(today.Unix(), 10); gotTo != want {
+		t.Fatalf("to = %s, want %s (di-clamp ke hari `now`)", gotTo, want)
+	}
+
+	if _, err := client.FetchRangeAt(context.Background(), "btcidr", from, future, time.Time{}); err == nil {
+		t.Fatal("expected error saat now kosong")
+	}
+}

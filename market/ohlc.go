@@ -22,11 +22,23 @@ import (
 //
 // Fungsi ini SILENT (tidak ada log/print), hanya return data atau error.
 func (c *Client) FetchDaily(ctx context.Context, pair string, days int) ([]Candle, error) {
+	return c.FetchDailyAt(ctx, pair, days, time.Now().UTC())
+}
+
+// FetchDailyAt sama seperti FetchDaily, tapi memakai `now` sebagai acuan waktu
+// untuk menentukan batas hari dan membuang candle yang belum tutup. Berguna
+// kalau aplikasi memakai jam server, bukan jam perangkat.
+//
+// `now` wajib diisi dan akan dinormalisasi ke UTC.
+func (c *Client) FetchDailyAt(ctx context.Context, pair string, days int, now time.Time) ([]Candle, error) {
 	if days <= 0 {
 		return nil, fmt.Errorf("days harus > 0, didapat: %d", days)
 	}
+	if now.IsZero() {
+		return nil, errors.New("now wajib diisi")
+	}
 
-	now := time.Now().UTC()
+	now = now.UTC()
 	// Bulatkan ke awal hari agar rentang konsisten dan candle hari ini
 	// (yang belum tutup) bisa dikenali lalu dibuang.
 	to := now.Truncate(24 * time.Hour)
@@ -41,11 +53,22 @@ func (c *Client) FetchDaily(ctx context.Context, pair string, days int) ([]Candl
 // karena belum tentu sudah tutup; sama seperti FetchDaily, hasilnya selalu
 // terurut, bebas duplikat, dan sudah disanitasi.
 func (c *Client) FetchRange(ctx context.Context, pair string, from, to time.Time) ([]Candle, error) {
+	return c.FetchRangeAt(ctx, pair, from, to, time.Now().UTC())
+}
+
+// FetchRangeAt sama seperti FetchRange, tapi memakai `now` sebagai acuan waktu
+// untuk membatasi rentang dan membuang candle yang belum tutup.
+//
+// `now` wajib diisi dan akan dinormalisasi ke UTC.
+func (c *Client) FetchRangeAt(ctx context.Context, pair string, from, to, now time.Time) ([]Candle, error) {
 	if from.IsZero() || to.IsZero() {
 		return nil, errors.New("from dan to wajib diisi")
 	}
+	if now.IsZero() {
+		return nil, errors.New("now wajib diisi")
+	}
 
-	now := time.Now().UTC()
+	now = now.UTC()
 	today := now.Truncate(24 * time.Hour)
 
 	from = from.UTC().Truncate(24 * time.Hour)
